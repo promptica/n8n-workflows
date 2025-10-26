@@ -1,0 +1,290 @@
+{
+  "name": "message-buffer",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Основной workflow \n",
+        "height": 240,
+        "width": 960,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -656,
+        -32
+      ],
+      "id": "f271e0be-2ae1-4702-9422-98c0d21b6d3a",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -592,
+        32
+      ],
+      "id": "21fcd198-36e8-45c0-8a96-107140b115a8",
+      "name": "Telegram Trigger",
+      "webhookId": "b6f3108a-d38d-4dd8-895d-4bdc66159676",
+      "credentials": {
+        "telegramApi": {
+          "id": "OzGEe7cs0dsVOhoT",
+          "name": "Message Buffer Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.userId }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        80,
+        16
+      ],
+      "id": "c3de43a2-fb21-4870-a79f-e852d5d446e1",
+      "name": "Send a text message",
+      "webhookId": "fdd9865d-4e4b-4d4e-9350-92da2051e16d",
+      "credentials": {
+        "telegramApi": {
+          "id": "OzGEe7cs0dsVOhoT",
+          "name": "Message Buffer Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n// БУФЕР СООБЩЕНИЙ\n// Использует Static Data Workflow для хранения буферов сообщений\n// ============================================================================\n\n// ПОЛУЧЕНИЕ ВХОДНЫХ ДАННЫХ\nconst userId = $input.first().json.message.chat.id;\nconst userMessage = $input.first().json.message.text;\n\nconst WORD_LIMIT = 20;  // Лимит слов для принудительного сброса\n\n// ============================================================================\n// ИНИЦИАЛИЗАЦИЯ ХРАНИЛИЩА\n// ============================================================================\n\n// Получение глобального static data для хранения буферов всех пользователей\nconst staticData = $getWorkflowStaticData('global');\n\n// Инициализация структуры данных, если она еще не существует\nif (!staticData.userBuffers) {\n  staticData.userBuffers = {};\n}\n\n// Текущее время в секундах (Unix timestamp)\nconst currentTime = Math.floor(Date.now() / 1000);\n\n// ============================================================================\n// ПОЛУЧЕНИЕ ИЛИ СОЗДАНИЕ БУФЕРА ПОЛЬЗОВАТЕЛЯ\n// ============================================================================\n\n// Если буфер пользователя не существует, создаем новый\nif (!staticData.userBuffers[userId]) {\n  staticData.userBuffers[userId] = {\n    messages: [],           // Массив накопленных сообщений\n    lastMessageTime: 0,     // Timestamp последнего сообщения\n    totalWords: 0           // Общее количество слов в буфере\n  };\n}\n\n// Получение буфера текущего пользователя\nconst userBuffer = staticData.userBuffers[userId];\n\n// ============================================================================\n// ПОДСЧЕТ СЛОВ В НОВОМ СООБЩЕНИИ\n// ============================================================================\n\n/**\n * Функция для подсчета слов в тексте\n * Учитывает пробелы, переносы строк и множественные пробелы\n */\nfunction countWords(text) {\n  // Убираем лишние пробелы и разбиваем на слова\n  const words = text.trim().split(/\\s+/).filter(word => word.length > 0);\n  return words.length;\n}\n\nconst newMessageWords = countWords(userMessage);\n\n// ============================================================================\n// ДОБАВЛЕНИЕ НОВОГО СООБЩЕНИЯ В БУФЕР\n// ============================================================================\n\n// Добавляем новое сообщение в массив\nuserBuffer.messages.push({\n  text: userMessage,\n  timestamp: currentTime,\n  wordCount: newMessageWords\n});\n\n// Обновляем общий счетчик слов\nuserBuffer.totalWords += newMessageWords;\n\n// Обновляем время последнего сообщения\nuserBuffer.lastMessageTime = currentTime;\n\n// Сохраняем обновленный буфер обратно в static data\nstaticData.userBuffers[userId] = userBuffer;\n\n// Формируем выходные данные\nlet output = {shouldProcess: false};\n\n// ============================================================================\n// ПРОВЕРКА УСЛОВИЙ СБРОСА БУФЕРА\n// ============================================================================\n\nif (userBuffer.totalWords >= WORD_LIMIT) {\n  // БУФЕР ГОТОВ К СБРОСУ - возвращаем данные для обработки\n  \n  // Переопределяем выходные данные\n  output = {\n    userId: userId,\n    message: userBuffer.messages.map(msg => msg.text).join(' '), // склеим все сообщения в одну строку, разделив пробелом \n    shouldProcess: true\n  };\n  \n  // ОЧИЩАЕМ БУФЕР ПОЛЬЗОВАТЕЛЯ\n  staticData.userBuffers[userId] = {\n    messages: [],\n    lastMessageTime: 0,\n    totalWords: 0\n  };  \n}\n  \n// Возвращаем данные\nreturn [{ json: output }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        32
+      ],
+      "id": "7d39c886-6960-45c9-92ce-b34f79b3ef00",
+      "name": "Message Buffer"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "05d81546-5b5d-493b-b3e0-344142213c82",
+              "leftValue": "={{ $json.shouldProcess }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -144,
+        32
+      ],
+      "id": "ef3bfaca-b4ab-4ec6-af24-3e37981450c0",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ПРОВЕРКА ТАЙМАУТОВ ДЛЯ ВСЕХ БУФЕРОВ\n// Вызывается по расписанию (каждые 5 секунд)\n\nconst staticData = $getWorkflowStaticData('global');\n// Текущее время в секундах (Unix timestamp)\nconst currentTime = Math.floor(Date.now() / 1000);\nconst TIMEOUT_SECONDS = 15;\nconst results = [];\n\nif (staticData.userBuffers) {\n  for (const userId in staticData.userBuffers) {\n    const buffer = staticData.userBuffers[userId];\n\n    // Пропускаем пустые буферы\n    if (buffer.messages.length === 0) continue;\n    \n    // Проверяем таймаут\n    const timeSinceLastMessage = currentTime - buffer.lastMessageTime;\n    \n    if (timeSinceLastMessage >= TIMEOUT_SECONDS) {\n      // Буфер готов к сбросу\n      results.push({\n        userId: userId,\n        message: buffer.messages.map(msg => msg.text).join(' ')\n      });\n      \n      // Очищаем буфер\n      staticData.userBuffers[userId] = {\n        messages: [],\n        lastMessageTime: 0,\n        totalWords: 0\n      };\n    }\n  }\n}\n\n// Возвращаем все буферы, готовые к обработке\nreturn results.map(r => ({ json: r }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -144,
+        -208
+      ],
+      "id": "f364c3fc-989e-4696-bf94-959acd7cb475",
+      "name": "Flush by timeout"
+    },
+    {
+      "parameters": {
+        "content": "## Сброс буферов по таймауту",
+        "height": 208,
+        "width": 464
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -432,
+        -272
+      ],
+      "id": "25ab7809-5a09-47d7-ba7e-02ca3e9ef82f",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 5
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -368,
+        -208
+      ],
+      "id": "f8410d0d-6b91-4af2-87fc-f64b75414adb",
+      "name": "Flush Trigger"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -592,
+        304
+      ],
+      "id": "b1f6cd20-63fb-4d92-8e70-8e74a9833507",
+      "name": "Cleanup Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "// УДАЛЕНИЕ НЕ ИСПОЛЬЗУЕМЫХ БУФЕРОВ\n// Вызывается по расписанию (каждый час)\n\nconst staticData = $getWorkflowStaticData('global');\n// Текущее время в секундах (Unix timestamp)\nconst currentTime = Math.floor(Date.now() / 1000);\nconst MAX_AGE_SECONDS = 3600; // 1 час\nconst buffers = staticData.userBuffers || {};\n\nfor (const userId in buffers) {\n  const buffer = buffers[userId];\n  const age = currentTime - buffer.lastMessageTime;\n  \n  // Если буфер не обновлялся больше MAX_AGE_SECONDS, удаляем его\n  if (age > MAX_AGE_SECONDS && buffer.messages.length === 0) {\n    delete staticData.userBuffers[userId];\n  }\n}\n\nreturn [];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        304
+      ],
+      "id": "600c6660-9fa7-4f56-babc-a93fdfbb9e40",
+      "name": "Delete buffers"
+    },
+    {
+      "parameters": {
+        "content": "## Удаление неиспользуемых буферов",
+        "height": 208,
+        "width": 512
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -656,
+        240
+      ],
+      "id": "e9e1be3d-9f91-4f72-a6da-6cf6575dd925",
+      "name": "Sticky Note2"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Message Buffer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message Buffer": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flush by timeout": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flush Trigger": {
+      "main": [
+        [
+          {
+            "node": "Flush by timeout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleanup Trigger": {
+      "main": [
+        [
+          {
+            "node": "Delete buffers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "e574c752-9fb6-4e75-8115-0f66d80e298d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d3c195a1c90ba8f1f37ac1584494664fd0d57b069a8df2925f44442922b92646"
+  },
+  "id": "I6QNepLMCRgwnvhG",
+  "tags": []
+}
